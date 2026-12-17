@@ -26,6 +26,9 @@ button{background:#1d7347;color:#fff;border:0;border-radius:8px;padding:10px 16p
 <input id="q" type="search" placeholder="Search by UPI, registration number, name or word">
 <p id="msg"></p>
 <div id="results"></div>
+<h2>Categories</h2>
+<button id="refresh">Refresh</button>
+<div id="categories"></div>
 </main>
 <script>
 const $ = id => document.getElementById(id);
@@ -67,6 +70,26 @@ async function search() {
     }));
   } catch { if (mine === latest) $("msg").textContent = "Search is not available. Check the server and database."; }
 }
+
+async function loadCategories() {
+  try {
+    const r = await fetch("/categories");
+    if (!r.ok) throw new Error();
+    const groups = {};
+    for (const d of await r.json()) (groups[d.category] ||= []).push(d);
+    $("categories").replaceChildren(...Object.entries(groups).map(([name, docs]) => {
+      const box = el("details", ""); box.className = "card";
+      box.append(el("summary", name + " (" + docs.length + ")"));
+      for (const d of docs) {
+        const a = el("a", d.file); a.href = "/file/" + d.id; a.target = "_blank";
+        const row = el("div", ""); row.append(a); box.append(row);
+      }
+      return box;
+    }));
+  } catch { $("categories").textContent = "Could not load categories. Refresh the page."; }
+}
+$("refresh").onclick = loadCategories;
+loadCategories();
 </script>
 </body>
 </html>

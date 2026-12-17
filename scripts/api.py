@@ -110,7 +110,7 @@ def search(q: str):
 
 @app.get("/")
 def home():
-    return FileResponse(ROOT / "scripts" / "index.html")
+    return FileResponse(ROOT / "scripts" / "index.html", media_type="text/html")
 
 @app.get("/file/{doc_id}")
 def open_file(doc_id: int, download: bool = False):
@@ -130,3 +130,9 @@ def open_file(doc_id: int, download: bool = False):
 
 import auth
 auth.setup(app)
+@app.get("/categories")
+def categories():
+    with connect() as db:
+        rows = db.execute("select category, id, filename from documents "
+                          "where status = 'done' order by category, filename").fetchall()
+    return [{"category": c, "id": i, "file": f} for c, i, f in rows]
