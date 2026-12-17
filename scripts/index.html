@@ -71,6 +71,8 @@ async function search() {
   } catch { if (mine === latest) $("msg").textContent = "Search is not available. Check the server and database."; }
 }
 
+const CATEGORIES = ["Mortgage registration", "Mortgage deregistration", "Auction notice", "Valuation report",
+  "Ownership certificate", "Credit agreement", "Unclassified (needs review)"];
 async function loadCategories() {
   try {
     const r = await fetch("/categories");
@@ -82,7 +84,22 @@ async function loadCategories() {
       box.append(el("summary", name + " (" + docs.length + ")"));
       for (const d of docs) {
         const a = el("a", d.file); a.href = "/file/" + d.id; a.target = "_blank";
-        const row = el("div", ""); row.append(a); box.append(row);
+        const row = el("div", ""); row.className = "card";
+        const pick = document.createElement("select");
+        for (const c of CATEGORIES) pick.add(new Option(c, c, false, c === name));
+        const upi = document.createElement("input"); upi.placeholder = "Missing UPI (optional)";
+        const save = el("button", "Save"), note = el("span", "");
+        save.onclick = async () => {
+          try {
+            const r = await fetch("/review/" + d.id, { method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ category: pick.value, upi: upi.value }) });
+            const data = await r.json();
+            note.textContent = " " + (data.message || data.detail);
+            if (r.ok) setTimeout(loadCategories, 800);
+          } catch { note.textContent = " Not saved. Check the server."; }
+        };
+        row.append(a, el("br", ""), pick, " ", upi, " ", save, note); box.append(row);
       }
       return box;
     }));
