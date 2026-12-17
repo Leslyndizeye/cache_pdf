@@ -16,6 +16,7 @@ def init():
     with connect() as db:
         for sql in TABLES:
             db.execute(sql)
+        db.execute("alter table users add column if not exists role text not null default 'admin'")
 
 def hash_password(password, salt):
     return hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=2**14, r=8, p=1).hex()
@@ -31,6 +32,11 @@ def who(token):
         row = db.execute("select name from sessions where token = %s and expires > now()",
                          (digest(token),)).fetchone()
     return row[0] if row else None
+
+def is_viewer(name):
+    with connect() as db:
+        row = db.execute("select role from users where name = %s", (name,)).fetchone()
+    return not row or row[0] != "admin"
 
 def record(name, action, detail):
     with connect() as db:
@@ -59,6 +65,9 @@ def setup(app):
             if path == "/":
                 return RedirectResponse("/login")
             return JSONResponse({"detail": "Please sign in."}, 401)
+        if (path == "/upload" or path.startswith("/review/")) and await run_in_threadpool(is_viewer, name):
+            await run_in_threadpool(record, name, "refused", path)
+            return JSONResponse({"detail": "Your account can only view documents."}, 403)
         response = await call_next(request)
         if path in ("/search", "/upload", "/logout") or path.startswith("/file/"):
             detail = f"{path}?{request.url.query} -> {response.status_code}"
