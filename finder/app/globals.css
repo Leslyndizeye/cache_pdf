@@ -1,0 +1,58 @@
+@import "tailwindcss";
+@source "../app";
+@source "../components";
+
+@theme inline {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--foreground);
+  --color-border: var(--border);
+  --color-input: var(--border);
+  --color-ring: var(--primary);
+  --color-destructive: #b3372f;
+  --radius-lg: 1rem;
+  --radius-md: 0.75rem;
+  --radius-sm: 0.5rem;
+}
+
+:root {
+  color-scheme: light;
+  --background: #eef1ee;
+  --foreground: #101712;
+  --card: #fff;
+  --muted: #f5f7f5;
+  --muted-foreground: #5f6b63;
+  --primary: #14573f;
+  --primary-foreground: #f6faf7;
+  --accent: #e3f1e8;
+  --border: #e1e6e2;
+  --radius: 0.75rem;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { min-height: 100vh; background: var(--background); color: var(--foreground); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; }
+button, a { -webkit-tap-highlight-color: transparent; }
+
+.pdf-ocr-text, .pdf-ocr-match { position: absolute; display: block; overflow: hidden; white-space: pre; line-height: 1; transform-origin: top left; color: transparent; }
+.pdf-ocr-text { color: rgb(0 0 0 / 2%); }
+.pdf-ocr-match { border-radius: 2px; background: rgb(255 213 0 / 42%); color: rgb(0 0 0 / 12%); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+.finder-wave-bar { transform-origin: center; animation: finder-wave 850ms ease-in-out infinite; }
+@keyframes finder-wave {
+  0%, 100% { transform: scaleY(0.55); opacity: 0.65; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
