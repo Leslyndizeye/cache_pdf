@@ -15,7 +15,6 @@ const NAV = [
   { href: "/convert", label: "Convert to PDF", icon: FileOutput },
   { href: "/search", label: "Search", icon: Search },
   { href: "/documents", label: "All documents", icon: Files },
-  { href: "/cases", label: "Cases", icon: Files },
   { href: "/review", label: "File names", icon: ClipboardCheck },
   { href: "/admin/access-requests", label: "Access requests", icon: ClipboardCheck, admin: true },
   { href: "/admin/users", label: "Users", icon: FolderTree, admin: true },
@@ -67,7 +66,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
 
   const desktopSidebar = <aside aria-label="Workspace sidebar" className={cn("hidden flex-none flex-col rounded-3xl bg-muted py-5 transition-[width] duration-500 ease-in-out lg:flex motion-reduce:transition-none", collapsed ? "w-16" : "w-60")}>
     <div className={cn("flex items-center", collapsed ? "justify-center px-2" : "justify-between px-4")}>
-      {collapsed ? <Link href="/dashboard" title="Finder" aria-label="Finder dashboard" className="grid size-10 cursor-pointer place-items-center rounded-xl text-primary transition-colors duration-500 hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary"><Search className="size-6" strokeWidth={2.5} /></Link> : <Link href="/dashboard" aria-label="Finder dashboard" className="min-w-0 cursor-pointer px-2"><FinderLogo className="w-32" /></Link>}
+      {!collapsed && <Link href="/dashboard" aria-label="Finder dashboard" className="min-w-0 cursor-pointer px-2"><FinderLogo className="w-32" /></Link>}
       <button type="button" onClick={() => setCollapsed((value) => !value)} aria-expanded={!collapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar (Ctrl+B)" : "Collapse sidebar (Ctrl+B)"} className={BUTTON}><PanelLeft className={cn("size-5 transition-transform duration-500", collapsed && "rotate-180")} /></button>
     </div>
     <nav aria-label="Primary" className={cn("mt-7", collapsed ? "px-2" : "px-0")}><ul className="grid gap-1">{nav.map(({ href, label, icon: Icon }) => {
@@ -84,7 +83,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
     </div>
   </aside>;
 
-  return <div className="mx-auto flex min-h-svh max-w-[100rem] gap-3 p-2.5 sm:p-3.5 lg:h-svh">
+  return <div className="flex min-h-svh w-full max-w-none gap-3 p-2.5 sm:p-3.5 lg:h-svh">
     {desktopSidebar}
 
     {mobileOpen && <button type="button" aria-label="Close navigation" onClick={() => setMobileOpen(false)} className="fixed inset-0 z-50 cursor-pointer bg-slate-950/35 backdrop-blur-[1px] lg:hidden" />}

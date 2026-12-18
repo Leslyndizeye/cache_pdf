@@ -1,5 +1,10 @@
 samples/
 out/
+.work/
 .env
 *.pdf
 __pycache__/
+frontend/node_modules/
+frontend/dist/
+frontend/node_modules/.tmp/
+backup.sql

@@ -4,9 +4,8 @@ import * as pdfjs from "pdfjs-dist";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist/types/src/display/api";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, Download, Expand, Maximize, Minus, PanelLeft, Plus, RotateCw, Scan, Search, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Expand, Maximize, Minus, PanelLeft, Plus, RotateCw, Scan, Search, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { saveReview } from "@/lib/api";
 import { PdfViewerSkeleton } from "./pdf-viewer-skeleton";
 
 pdfjs.GlobalWorkerOptions.workerSrc = "/pdfjs/pdf.worker.min.mjs";
@@ -14,18 +13,19 @@ pdfjs.GlobalWorkerOptions.workerSrc = "/pdfjs/pdf.worker.min.mjs";
 export type PdfViewerHandle = { scrollToPage: (page: number) => void };
 export type PdfViewerProps = {
   src: string;
-  documentId: string;
   title: string;
   status?: string;
   initialPage?: number;
   initialQuery?: string;
   isAdmin?: boolean;
+  onDelete?: () => void;
+  deleting?: boolean;
   className?: string;
 };
 
 const ICON_BUTTON = "inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground transition-colors duration-500 hover:bg-accent hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none";
 
-export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function PdfViewer({ src, documentId, title, status = "done", initialPage = 1, initialQuery = "", isAdmin = false, className }, ref) {
+export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function PdfViewer({ src, title, status = "done", initialPage = 1, initialQuery = "", isAdmin = false, onDelete, deleting = false, className }, ref) {
   const searchParams = useSearchParams();
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [error, setError] = useState("");
@@ -40,9 +40,6 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
   const [thumbsOpen, setThumbsOpen] = useState(true);
   const [detailsOpen, setDetailsOpen] = useState(true);
   const [fitMode, setFitMode] = useState<"width" | "page" | null>(null);
-  const [displayName, setDisplayName] = useState(title);
-  const [savingName, setSavingName] = useState(false);
-  const [nameMessage, setNameMessage] = useState("");
   const [renderedPages, setRenderedPages] = useState<Set<number>>(() => new Set());
   const viewportRef = useRef<HTMLDivElement>(null);
   const pageRefs = useRef(new Map<number, HTMLDivElement>());
@@ -201,12 +198,6 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
     if (Number.isFinite(number) && pdf) scrollToPage(number);
   };
   const rotate = () => { setFitMode(null); setRotation((value) => (value + 90) % 360); };
-  const saveDisplayName = async () => {
-    setSavingName(true); setNameMessage("");
-    try { await saveReview(String(documentId), displayName); setNameMessage("Name saved."); }
-    catch (cause) { setNameMessage(cause instanceof Error ? cause.message : "Could not save the name."); }
-    finally { setSavingName(false); }
-  };
   const pageList = pdf ? Array.from({ length: pdf.numPages }, (_, index) => index + 1) : [];
   const downloadUrl = `${src}?download=true`;
 
@@ -214,7 +205,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
   if (error) return <section role="alert" className="grid min-h-96 place-items-center rounded-2xl border border-border bg-card p-6 text-center"><div className="max-w-lg"><p className="font-semibold">The PDF could not be opened: {error}</p><div className="mt-5 flex flex-wrap justify-center gap-3"><button type="button" onClick={() => { setError(""); setPdf(null); setRetry((n) => n + 1); }} className="cursor-pointer rounded-full bg-primary px-5 py-2 text-sm font-semibold text-white transition-colors duration-500 hover:bg-primary/90">Retry</button><a href={downloadUrl} className="cursor-pointer rounded-full border border-border px-5 py-2 text-sm font-semibold transition-colors duration-500 hover:bg-accent">Download</a><a href={src} target="_blank" rel="noreferrer" className="cursor-pointer rounded-full border border-border px-5 py-2 text-sm font-semibold transition-colors duration-500 hover:bg-accent">Open in new tab</a></div></div></section>;
   if (!pdf) return <div className="relative"><PdfViewerSkeleton /><p role="status" className="sr-only">Loading PDF {progress}%</p></div>;
 
-  return <section aria-label={`PDF viewer: ${title}`} className={cn("overflow-hidden rounded-2xl border border-border bg-card", className)}>
+  return <section aria-label={`PDF viewer: ${title}`} className={cn("flex h-[calc(100svh-14rem)] min-h-[28rem] flex-col overflow-hidden rounded-2xl border border-border bg-card", className)}>
     <div className="flex min-h-12 flex-wrap items-center gap-1 border-b border-border bg-card p-2" role="toolbar" aria-label="PDF controls">
       <button type="button" className={ICON_BUTTON} title="Show or hide thumbnails" aria-label="Show or hide thumbnails" aria-expanded={thumbsOpen} onClick={() => setThumbsOpen((v) => !v)}><PanelLeft className="size-4" /></button>
       <label className="sr-only" htmlFor="pdf-page-number">Page number</label><input id="pdf-page-number" type="number" min={1} max={pdf.numPages} value={page} onChange={(event) => setPageNumber(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") setPageNumber(event.currentTarget.value); }} className="h-8 w-14 rounded-md border border-border bg-background text-center text-xs tabular-nums" />
@@ -234,10 +225,11 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
       </div>
       <button type="button" className={ICON_BUTTON} title="Show or hide document details" aria-label="Show or hide document details" aria-expanded={detailsOpen} onClick={() => setDetailsOpen((v) => !v)}><PanelLeft className="size-4 rotate-180" /></button>
       <button type="button" className={ICON_BUTTON} title="Full screen" aria-label="Full screen" onClick={(event) => { const section = event.currentTarget.closest("section"); if (section?.requestFullscreen) void section.requestFullscreen(); }}><Expand className="size-4" /></button>
+      {isAdmin && onDelete && <button type="button" className={cn(ICON_BUTTON, "text-destructive hover:bg-red-50 hover:text-destructive")} title="Delete PDF" aria-label="Delete PDF" disabled={deleting} onClick={onDelete}><Trash2 className="size-4" /></button>}
       <a href={src} target="_blank" rel="noreferrer" className="inline-flex h-9 cursor-pointer items-center rounded-full px-3 text-xs font-semibold text-primary transition-colors duration-500 hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary">Open in new tab</a>
       <a href={downloadUrl} className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-primary px-3 text-xs font-semibold text-white transition-colors duration-500 hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-primary"><Download className="size-4" />Download</a>
     </div>
-    <div className="relative flex h-[min(78vh,900px)] min-h-[28rem]">
+    <div className="relative flex min-h-0 flex-1">
       <aside aria-label="PDF page thumbnails" className={cn("absolute inset-y-0 left-0 z-10 w-40 shrink-0 overflow-y-auto border-r border-border bg-muted/95 p-2 shadow-lg backdrop-blur-sm sm:relative sm:z-0 sm:bg-muted/40 sm:shadow-none sm:backdrop-blur-0", thumbsOpen ? "block" : "hidden sm:block", !thumbsOpen && "sm:hidden")}>
         <button type="button" onClick={() => setThumbsOpen(false)} className="mb-2 inline-flex h-8 cursor-pointer items-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors duration-500 hover:bg-accent hover:text-primary focus-visible:outline-2 focus-visible:outline-primary sm:hidden"><X className="size-4" />Close pages</button>
         {pageList.map((n) => <Thumbnail key={n} pdf={pdf} pageNumber={n} active={n === page} onSelect={() => { scrollToPage(n); setThumbsOpen(false); }} />)}
@@ -248,7 +240,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
           <p className="sr-only">Page {n} of {pdf.numPages}</p>
         </div>)}
       </div>
-      {detailsOpen && <aside aria-label="Document details" className="hidden w-64 shrink-0 overflow-y-auto border-l border-border bg-card p-4 xl:block"><h2 className="text-sm font-semibold">Document details</h2><dl className="mt-4 grid gap-3 text-sm"><div><dt className="text-xs text-muted-foreground">Name</dt><dd className="mt-0.5 break-words">{title}</dd></div><div><dt className="text-xs text-muted-foreground">Status</dt><dd className="mt-0.5 capitalize">{status}</dd></div></dl>{isAdmin && <div className="mt-6 border-t border-border pt-4"><label htmlFor="correct-display-name" className="text-xs font-medium">Correct display name</label><input id="correct-display-name" value={displayName} maxLength={80} onChange={(event) => setDisplayName(event.target.value)} className="mt-2 h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary" /><button type="button" disabled={savingName || !displayName.trim()} onClick={() => void saveDisplayName()} className="mt-2 h-9 w-full cursor-pointer rounded-full bg-primary px-4 text-sm font-semibold text-white transition-colors duration-500 hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50">{savingName ? "Saving…" : "Save name"}</button>{nameMessage && <p role="status" className="mt-2 break-words text-xs text-muted-foreground">{nameMessage}</p>}</div>}</aside>}
+      {detailsOpen && <aside aria-label="Document details" className="hidden w-64 shrink-0 overflow-y-auto border-l border-border bg-card p-4 xl:block"><h2 className="text-sm font-semibold">Document details</h2><dl className="mt-4 grid gap-3 text-sm"><div><dt className="text-xs text-muted-foreground">Name</dt><dd className="mt-0.5 break-words">{title}</dd></div></dl></aside>}
     </div>
     <span className="sr-only" aria-live="polite">Page {page} of {pdf.numPages}</span>
   </section>;

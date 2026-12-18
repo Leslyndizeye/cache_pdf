@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DocFinder RW</title>
+<title>Finder</title>
 <style>
 :root{color-scheme:light dark}
 body{font-family:system-ui,sans-serif;margin:0;line-height:1.5}
@@ -17,7 +17,7 @@ button{background:#1d7347;color:#fff;border:0;border-radius:8px;padding:10px 16p
 </style>
 </head>
 <body>
-<header><h1>DocFinder RW</h1></header>
+<header><h1>Finder</h1></header>
 <main>
 <div id="drop">Drop PDF files here<br><br>
 <button id="pick">Choose PDFs</button>
@@ -26,9 +26,10 @@ button{background:#1d7347;color:#fff;border:0;border-radius:8px;padding:10px 16p
 <input id="q" type="search" placeholder="Search by UPI, registration number, name or word">
 <p id="msg"></p>
 <div id="results"></div>
-<h2>Categories</h2>
-<button id="refresh">Refresh</button>
-<div id="categories"></div>
+<h2>All documents</h2>
+<button id="refresh-documents">Refresh</button>
+<div id="documents"></div>
+<button id="load-more" hidden>Load more</button>
 </main>
 <script>
 const $ = id => document.getElementById(id);
@@ -63,7 +64,7 @@ async function search() {
     $("results").replaceChildren(...data.results.map(x => {
       const card = el("div", ""); card.className = "card";
       card.append(el("strong", x.file), el("div", "Page " + x.page + " · " + x.match + (x.number ? " · " + x.number : "")));
-      const open = el("a", "Open"); open.href = "/file/" + x.id + "#page=" + x.page; open.target = "_blank";
+      const open = el("a", "Open PDF"); open.href = "/file/" + x.id + "#page=" + x.page; open.target = "_blank";
       const down = el("a", "Download"); down.href = "/file/" + x.id + "?download=true";
       card.append(open, down);
       return card;
@@ -71,42 +72,44 @@ async function search() {
   } catch { if (mine === latest) $("msg").textContent = "Search is not available. Check the server and database."; }
 }
 
-const CATEGORIES = ["Mortgage registration", "Mortgage deregistration", "Auction notice", "Valuation report",
-  "Ownership certificate", "Credit agreement", "Unclassified (needs review)"];
-async function loadCategories() {
+let documentOffset = 0, documentTotal = 0, adminUser = false;
+const userReady = fetch("/me").then(r => r.ok ? r.json() : null).then(user => { adminUser = user?.role === "admin"; });
+async function loadDocuments(reset = false) {
+  if (reset) documentOffset = 0;
   try {
-    const r = await fetch("/categories");
+    const r = await fetch(`/documents?limit=15&offset=${documentOffset}`);
     if (!r.ok) throw new Error();
-    const groups = {};
-    for (const d of await r.json()) (groups[d.category] ||= []).push(d);
-    $("categories").replaceChildren(...Object.entries(groups).map(([name, docs]) => {
-      const box = el("details", ""); box.className = "card";
-      box.append(el("summary", name + " (" + docs.length + ")"));
-      for (const d of docs) {
-        const a = el("a", d.file); a.href = "/file/" + d.id; a.target = "_blank";
-        const row = el("div", ""); row.className = "card";
-        const pick = document.createElement("select");
-        for (const c of CATEGORIES) pick.add(new Option(c, c, false, c === name));
-        const upi = document.createElement("input"); upi.placeholder = "Missing UPI (optional)";
-        const save = el("button", "Save"), note = el("span", "");
+    const page = await r.json();
+    documentTotal = page.total;
+    const cards = page.items.map(d => {
+      const card = el("div", ""); card.className = "card";
+      const title = el("strong", d.title); card.append(title, el("br", ""));
+      const open = el("a", "Open PDF"); open.href = "/file/" + encodeURIComponent(d.id); open.target = "_blank";
+      const down = el("a", "Download"); down.href = "/file/" + encodeURIComponent(d.id) + "?download=true";
+      card.append(open, down);
+      if (adminUser) {
+        const name = document.createElement("input"); name.value = d.title; name.maxLength = 80; name.placeholder = "Display name"; name.setAttribute("aria-label", "Correct display name");
+        const save = el("button", "Save correction"), note = el("span", "");
         save.onclick = async () => {
           try {
-            const r = await fetch("/review/" + d.id, { method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ category: pick.value, upi: upi.value }) });
-            const data = await r.json();
-            note.textContent = " " + (data.message || data.detail);
-            if (r.ok) setTimeout(loadCategories, 800);
-          } catch { note.textContent = " Not saved. Check the server."; }
+            const result = await fetch("/review/" + encodeURIComponent(d.id), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ display_name: name.value }) });
+            const payload = await result.json();
+            note.textContent = " " + (payload.message || payload.detail || "Saved.");
+            if (result.ok) setTimeout(() => loadDocuments(true), 500);
+          } catch { note.textContent = " Could not save. Check the server."; }
         };
-        row.append(a, el("br", ""), pick, " ", upi, " ", save, note); box.append(row);
+        card.append(el("br", ""), name, save, note);
       }
-      return box;
-    }));
-  } catch { $("categories").textContent = "Could not load categories. Refresh the page."; }
+      return card;
+    });
+    $("documents").replaceChildren(...(reset ? cards : [...$("documents").children, ...cards]));
+    documentOffset = $("documents").children.length;
+    $("load-more").hidden = documentOffset >= documentTotal;
+  } catch { $("documents").textContent = "Could not load documents. Sign in and refresh the page."; }
 }
-$("refresh").onclick = loadCategories;
-loadCategories();
+$("refresh-documents").onclick = () => loadDocuments(true);
+$("load-more").onclick = () => loadDocuments(false);
+userReady.catch(() => { adminUser = false; }).finally(() => loadDocuments(true));
 </script>
 </body>
 </html>

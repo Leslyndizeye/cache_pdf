@@ -1,27 +1,33 @@
 import re
-from fastapi import Body, HTTPException, Request
-import auth
+from fastapi import HTTPException, Request
+from pydantic import BaseModel, Field
 from db import connect
 
-CATEGORIES = ["Mortgage registration", "Mortgage deregistration", "Auction notice", "Valuation report",
-              "Ownership certificate", "Credit agreement", "Unclassified (needs review)"]
+FORBIDDEN_FILENAME_CHARS = re.compile(r'[\\/:*?"<>|]')
+
+class ReviewPayload(BaseModel):
+    display_name: str = Field(default="", max_length=80)
+
+def clean_display_name(value):
+    if not isinstance(value, str) or len(value) > 80:
+        raise HTTPException(400, "Display name must be 80 characters or fewer.")
+    cleaned = re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", value)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    cleaned = FORBIDDEN_FILENAME_CHARS.sub("", cleaned).strip()
+    cleaned = re.sub(r"[\W_]+$", "", cleaned, flags=re.UNICODE)
+    if not cleaned or len(cleaned) > 80:
+        raise HTTPException(400, "Display name must contain a visible character and be 80 characters or fewer.")
+    return cleaned
 
 def setup(app):
     @app.post("/review/{doc_id}")
-    def review(doc_id: int, request: Request, category: str = Body(""), upi: str = Body("")):
-        upi = upi.replace(" ", "")
-        if category and category not in CATEGORIES:
-            raise HTTPException(400, "Unknown category.")
-        if upi and not re.fullmatch(r"[1-5]/\d{1,2}/\d{1,2}/\d{1,2}/\d{1,6}", upi):
-            raise HTTPException(400, "A UPI looks like 1/02/03/04/1234.")
+    def review(doc_id: int, request: Request, payload: ReviewPayload):
+        display_name = clean_display_name(payload.display_name) if payload.display_name else ""
         with connect() as db:
             if not db.execute("select 1 from documents where id = %s", (doc_id,)).fetchone():
                 raise HTTPException(404, "Document not found.")
-            if category:
-                db.execute("update documents set category = %s where id = %s", (category, doc_id))
-            if upi:
-                db.execute("insert into entities (document_id, type, value, page) "
-                           "values (%s, 'UPI', %s, 1) on conflict do nothing", (doc_id, upi))
-        name = auth.who(request.cookies.get("session", ""))
-        auth.record(name, "review", f"document {doc_id}: category={category} upi={upi}")
+            if display_name:
+                db.execute("update documents set display_name = %s where id = %s", (display_name, doc_id))
+                db.execute("insert into audit_log (name, action, detail) values (%s, %s, %s)",
+                           (request.state.user_name, "display name change", f"document_id={doc_id}"))
         return {"message": "Saved."}
