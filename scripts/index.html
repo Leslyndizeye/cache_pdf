@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finder</title>
+<style>
+:root{color-scheme:light dark}
+body{font-family:system-ui,sans-serif;margin:0;line-height:1.5}
+header{background:#1d7347;color:#fff;padding:20px}
+main{max-width:760px;margin:auto;padding:16px}
+input[type=search]{width:100%;box-sizing:border-box;padding:14px;font-size:18px;border:2px solid #1d7347;border-radius:10px}
+button{background:#1d7347;color:#fff;border:0;border-radius:8px;padding:10px 16px;cursor:pointer}
+#drop{border:2px dashed #1d7347;border-radius:10px;padding:24px;text-align:center;margin:16px 0}
+.card{border:1px solid #8886;border-radius:10px;padding:12px;margin:10px 0;overflow-wrap:anywhere}
+.card a{margin-right:16px;color:#2a9d63}
+</style>
+</head>
+<body>
+<header><h1>Finder</h1></header>
+<main>
+<div id="drop">Drop PDF files here<br><br>
+<button id="pick">Choose PDFs</button>
+<input id="files" type="file" accept=".pdf" multiple hidden></div>
+<p id="upload"></p>
+<input id="q" type="search" placeholder="Search by UPI, registration number, name or word">
+<p id="msg"></p>
+<div id="results"></div>
+<h2>All documents</h2>
+<button id="refresh-documents">Refresh</button>
+<div id="documents"></div>
+<button id="load-more" hidden>Load more</button>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, text) => { const e = document.createElement(tag); e.textContent = text; return e; };
+
+async function send(files) {
+  const form = new FormData();
+  for (const f of files) form.append("files", f);
+  $("upload").textContent = "Uploading…";
+  try {
+    const r = await fetch("/upload", { method: "POST", body: form });
+    if (!r.ok) throw new Error();
+    $("upload").textContent = (await r.json()).map(x => x.file + ": " + x.status).join(" | ");
+  } catch { $("upload").textContent = "Upload failed. Check that the server and database are running."; }
+}
+$("pick").onclick = () => $("files").click();
+$("files").onchange = e => { send(e.target.files); };
+$("drop").ondragover = e => e.preventDefault();
+$("drop").ondrop = e => { e.preventDefault(); send(e.dataTransfer.files); };
+
+let timer, latest = 0;
+$("q").oninput = () => { clearTimeout(timer); timer = setTimeout(search, 300); };
+async function search() {
+  const q = $("q").value.trim(), mine = ++latest;
+  if (!q) { $("msg").textContent = ""; $("results").replaceChildren(); return; }
+  try {
+    const r = await fetch("/search?q=" + encodeURIComponent(q));
+    if (!r.ok) throw new Error();
+    const data = await r.json();
+    if (mine !== latest) return;
+    $("msg").textContent = data.message;
+    $("results").replaceChildren(...data.results.map(x => {
+      const card = el("div", ""); card.className = "card";
+      card.append(el("strong", x.file), el("div", "Page " + x.page + " · " + x.match + (x.number ? " · " + x.number : "")));
+      const open = el("a", "Open PDF"); open.href = "/file/" + x.id + "#page=" + x.page; open.target = "_blank";
+      const down = el("a", "Download"); down.href = "/file/" + x.id + "?download=true";
+      card.append(open, down);
+      return card;
+    }));
+  } catch { if (mine === latest) $("msg").textContent = "Search is not available. Check the server and database."; }
+}
+
+let documentOffset = 0, documentTotal = 0, adminUser = false;
+const userReady = fetch("/me").then(r => r.ok ? r.json() : null).then(user => { adminUser = user?.role === "admin"; });
+async function loadDocuments(reset = false) {
+  if (reset) documentOffset = 0;
+  try {
+    const r = await fetch(`/documents?limit=15&offset=${documentOffset}`);
+    if (!r.ok) throw new Error();
+    const page = await r.json();
+    documentTotal = page.total;
+    const cards = page.items.map(d => {
+      const card = el("div", ""); card.className = "card";
+      const title = el("strong", d.title); card.append(title, el("br", ""));
+      const open = el("a", "Open PDF"); open.href = "/file/" + encodeURIComponent(d.id); open.target = "_blank";
+      const down = el("a", "Download"); down.href = "/file/" + encodeURIComponent(d.id) + "?download=true";
+      card.append(open, down);
+      if (adminUser) {
+        const name = document.createElement("input"); name.value = d.title; name.maxLength = 80; name.placeholder = "Display name"; name.setAttribute("aria-label", "Correct display name");
+        const save = el("button", "Save correction"), note = el("span", "");
+        save.onclick = async () => {
+          try {
+            const result = await fetch("/review/" + encodeURIComponent(d.id), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ display_name: name.value }) });
+            const payload = await result.json();
+            note.textContent = " " + (payload.message || payload.detail || "Saved.");
+            if (result.ok) setTimeout(() => loadDocuments(true), 500);
+          } catch { note.textContent = " Could not save. Check the server."; }
+        };
+        card.append(el("br", ""), name, save, note);
+      }
+      return card;
+    });
+    $("documents").replaceChildren(...(reset ? cards : [...$("documents").children, ...cards]));
+    documentOffset = $("documents").children.length;
+    $("load-more").hidden = documentOffset >= documentTotal;
+  } catch { $("documents").textContent = "Could not load documents. Sign in and refresh the page."; }
+}
+$("refresh-documents").onclick = () => loadDocuments(true);
+$("load-more").onclick = () => loadDocuments(false);
+userReady.catch(() => { adminUser = false; }).finally(() => loadDocuments(true));
+</script>
+</body>
+</html>
